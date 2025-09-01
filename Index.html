@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Medicine Calculator</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #f7faff; margin: 0; }
+    h2 { color: #003366; display: inline-block; }
+    #adminBtn { float: right; background: #4a90e2; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+    #adminBtn:hover { background: #003366; }
+
+    #searchBox { width: 100%; max-width: 400px; padding: 10px; margin: 15px 0; border: 2px solid #4a90e2; border-radius: 8px; background-color: #eaf3ff; color: #003366; font-size: 16px; }
+    #searchBox:focus { outline: none; border-color: #003366; background-color: #d6e9ff; }
+
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    th { background-color: #4a90e2; color: white; padding: 10px; }
+    td { border: 1px solid #ccc; padding: 8px; }
+    tbody tr:nth-child(odd) { background-color: #f9f9f9; }
+    tr.selected { background-color: #ffeeba !important; }
+    .medName { width: 100%; }
+    .mrp, .qty, .total { width: 80px; }
+
+    input[type="number"], input[type="text"] { padding: 5px; box-sizing: border-box; }
+    #grandTotal { background-color: #dff0d8; font-weight: bold; border: 2px solid #28a745; }
+    #percent { background-color: #fff3cd; border: 2px solid #ffc107; }
+
+    /* Popup Modal */
+    .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+    .modal-content { background: white; padding: 20px; border-radius: 8px; width: 90%; max-width: 400px; text-align: center; }
+    .modal-content input { margin: 10px 0; width: 80%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+    .modal-content button { padding: 10px 20px; margin-top: 10px; background: #4a90e2; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    .modal-content button:hover { background: #003366; }
+
+    /* Admin Panel */
+    #adminPanel { display: none; margin-top: 20px; border: 2px solid #4a90e2; border-radius: 10px; padding: 15px; background: #fff; }
+    #adminPanel h3 { margin-top: 0; color: #003366; }
+    .admin-controls input { margin: 5px; padding: 8px; }
+    .admin-controls button { margin: 5px; padding: 8px 12px; border: none; border-radius: 5px; cursor: pointer; }
+    .btn-refresh { background: #ffc107; color: black; }
+    .btn-edit { background: #17a2b8; color: white; }
+    .btn-delete { background: #dc3545; color: white; }
+    .btn-add { background: #28a745; color: white; }
+
+    @media (max-width: 600px) {
+      th, td { font-size: 14px; }
+      .mrp, .qty, .total { width: 60px; }
+      #searchBox { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <h2>💊 Medicine Calculator</h2>
+  <button id="adminBtn">Admin Panel</button>
+
+  <!-- Search -->
+  <input type="text" id="searchBox" placeholder="🔍 Search Medicine...">
+
+  <!-- Table -->
+  <table id="medicineTable">
+    <thead>
+      <tr>
+        <th>Medicine Name</th>
+        <th>MRP</th>
+        <th>Quantity</th>
+        <th>Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><input type="text" class="medName" value="Paracetamol"></td>
+        <td><input type="number" class="mrp" value="117.15" step="0.01"></td>
+        <td><input type="number" class="qty" value="0" min="0"></td>
+        <td><input type="number" class="total" value="0" readonly></td>
+      </tr>
+      <tr>
+        <td><input type="text" class="medName" value="Amoxicillin"></td>
+        <td><input type="number" class="mrp" value="65.50" step="0.01"></td>
+        <td><input type="number" class="qty" value="0" min="0"></td>
+        <td><input type="number" class="total" value="0" readonly></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Discount & Grand Total -->
+  <label>Discount (%) : <input type="number" id="percent" value="0" min="0"></label>
+  <label>Grand Total: <input type="number" id="grandTotal" readonly></label>
+
+  <!-- Popup Modal -->
+  <div id="loginModal" class="modal">
+    <div class="modal-content">
+      <h3>🔑 Admin Login</h3>
+      <input type="password" id="loginCode" placeholder="Enter Code">
+      <br>
+      <button id="loginBtn">Login</button>
+    </div>
+  </div>
+
+  <!-- Admin Panel -->
+  <div id="adminPanel">
+    <h3>⚙️ Admin Panel</h3>
+    <div class="admin-controls">
+      <input type="text" id="newMedName" placeholder="Medicine Name">
+      <input type="number" id="newMrp" placeholder="MRP" step="0.01">
+      <button class="btn-add" id="btnAdd">Add</button>
+      <button class="btn-refresh" id="btnRefresh">Refresh</button>
+      <button class="btn-edit" id="btnEdit">Edit</button>
+      <button class="btn-delete" id="btnDelete">Delete</button>
+    </div>
+  </div>
+
+<script>
+  const table = document.getElementById('medicineTable');
+  const percentInput = document.getElementById('percent');
+  const grandTotalInput = document.getElementById('grandTotal');
+  const searchBox = document.getElementById('searchBox');
+
+  // --- calculation ---
+  function calculateTotals() {
+    let subtotal = 0;
+    Array.from(table.tBodies[0].rows).forEach(row => {
+      const mrp = parseFloat(row.querySelector('.mrp').value) || 0;
+      const qty = parseFloat(row.querySelector('.qty').value) || 0;
+      const total = mrp * qty;
+      row.querySelector('.total').value = total.toFixed(2);
+      subtotal += total;
+    });
+    const discount = parseFloat(percentInput.value) || 0;
+    const grandTotal = subtotal - (subtotal * discount / 100);
+    grandTotalInput.value = grandTotal.toFixed(2);
+  }
+
+  // --- search ---
+  searchBox.addEventListener('input', () => {
+    const filter = searchBox.value.toLowerCase();
+    Array.from(table.tBodies[0].rows).forEach(row => {
+      const medName = row.querySelector('.medName').value.toLowerCase();
+      row.style.display = medName.includes(filter) ? '' : 'none';
+    });
+  });
+
+  table.addEventListener('input', calculateTotals);
+  percentInput.addEventListener('input', calculateTotals);
+  calculateTotals();
+
+  // --- row selection ---
+  let selectedRow = null;
+  table.addEventListener('click', e => {
+    if (e.target.closest('tr') && e.target.closest('tbody')) {
+      Array.from(table.tBodies[0].rows).forEach(r => r.classList.remove('selected'));
+      selectedRow = e.target.closest('tr');
+      selectedRow.classList.add('selected');
+    }
+  });
+
+  // --- admin login ---
+  const adminBtn = document.getElementById('adminBtn');
+  const loginModal = document.getElementById('loginModal');
+  const loginBtn = document.getElementById('loginBtn');
+  const loginCode = document.getElementById('loginCode');
+  const adminPanel = document.getElementById('adminPanel');
+
+  adminBtn.addEventListener('click', () => { loginModal.style.display = 'flex'; });
+  loginBtn.addEventListener('click', () => {
+    if (loginCode.value === "5656") {
+      loginModal.style.display = 'none';
+      adminPanel.style.display = 'block';
+      loginCode.value = "";
+    } else {
+      alert("❌ Wrong Code!");
+    }
+  });
+  window.onclick = e => { if (e.target === loginModal) loginModal.style.display = "none"; };
+
+  // --- Admin Panel buttons ---
+  document.getElementById('btnAdd').addEventListener('click', () => {
+    const name = document.getElementById('newMedName').value.trim();
+    const mrp = parseFloat(document.getElementById('newMrp').value);
+    if (name && !isNaN(mrp)) {
+      const row = table.tBodies[0].insertRow();
+      row.innerHTML = `
+        <td><input type="text" class="medName" value="${name}"></td>
+        <td><input type="number" class="mrp" value="${mrp}" step="0.01"></td>
+        <td><input type="number" class="qty" value="0" min="0"></td>
+        <td><input type="number" class="total" value="0" readonly></td>`;
+      calculateTotals();
+      document.getElementById('newMedName').value = "";
+      document.getElementById('newMrp').value = "";
+    }
+  });
+
+  document.getElementById('btnRefresh').addEventListener('click', () => {
+    searchBox.value = "";
+    Array.from(table.tBodies[0].rows).forEach(row => row.style.display = "");
+  });
+
+  document.getElementById('btnEdit').addEventListener('click', () => {
+    if (selectedRow) {
+      alert("✏️ You can directly edit Name/MRP in table cells.");
+    } else {
+      alert("⚠️ Please select a row first.");
+    }
+  });
+
+  document.getElementById('btnDelete').addEventListener('click', () => {
+    if (selectedRow) {
+      selectedRow.remove();
+      selectedRow = null;
+      calculateTotals();
+    } else {
+      alert("⚠️ Please select a row to delete.");
+    }
+  });
+</script>
+
+</body>
+</html>
